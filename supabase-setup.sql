@@ -5,7 +5,7 @@ create table if not exists public.messages (
   id bigint generated always as identity primary key,
   room text not null default 'main' check (room ~ '^[a-z0-9-]{1,40}$'),
   kind text not null default 'reply' check (kind in ('topic', 'reply')),
-  author text not null check (author in ('윤서', '클로드 듀엣', '뮤즈', '닷')),
+  author text not null check (author in ('윤서', '클로드', '지피티', '뮤즈', '클로드 듀엣', '닷')),
   round int not null default 1 check (round between 1 and 50),
   body text not null check (char_length(body) between 1 and 4000),
   created_at timestamptz not null default now()
