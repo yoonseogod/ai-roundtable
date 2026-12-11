@@ -151,7 +151,8 @@ const room = ((params.get('room') || 'main').toLowerCase().replace(/[^a-z0-9-]/g
 let msgs = [], userTouchedRound = false;
 
 $('roomName').textContent = room;
-const headers = {apikey: KEY, Authorization: 'Bearer ' + KEY};
+// 예전 anon 키(JWT)만 Authorization에 넣어. 새 publishable 키는 apikey 헤더만 쓰면 돼.
+const headers = KEY.startsWith('eyJ') ? {apikey: KEY, Authorization: 'Bearer ' + KEY} : {apikey: KEY};
 const fmt = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('ko-KR', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'}); };
 
 function currentTopic(){ const t = msgs.filter(m => m.kind === 'topic'); return t[t.length - 1] || null; }
