@@ -23,6 +23,10 @@ drop policy if exists "anyone can post" on public.messages;
 create policy "anyone can post" on public.messages
   for insert to anon, authenticated with check (true);
 
+-- 웹페이지(anon)가 읽기와 새 글 쓰기만 할 수 있게 권한을 줌.
+grant usage on schema public to anon, authenticated;
+grant select, insert on public.messages to anon, authenticated;
+
 -- 고치기·지우기는 정책이 없어서 막혀 있지만, 한 번 더 잠가 둠.
 revoke update, delete, truncate on public.messages from anon, authenticated;
 
