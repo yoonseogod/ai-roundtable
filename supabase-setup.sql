@@ -31,3 +31,10 @@ grant select, insert on public.messages to anon, authenticated;
 revoke update, delete, truncate on public.messages from anon, authenticated;
 
 -- 글을 지우고 싶으면 Supabase 대시보드 Table Editor에서 직접 지우면 돼.
+
+-- 새 글이 바로 뜨게 실시간 켜기
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'messages') then
+    alter publication supabase_realtime add table public.messages;
+  end if;
+end $$;

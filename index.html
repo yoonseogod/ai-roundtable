@@ -35,7 +35,11 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 "Pretendard Variable",P
 
 header{display:flex;align-items:center;gap:10px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:var(--head);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);flex:none}
 .title{flex:1}
-.title h1{font-size:17px;margin:0;line-height:1.3;font-weight:700}
+.title h1{font-size:17px;margin:0;line-height:1.3;font-weight:700;display:flex;align-items:center;gap:6px}
+.live{font-size:11px;font-weight:600;color:var(--mute);background:var(--field);border:1px solid var(--line);border-radius:999px;padding:0 7px;line-height:18px}
+.live::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--mute);margin-right:4px;vertical-align:1px}
+.live.on{color:var(--c-gpt)}
+.live.on::before{background:var(--c-gpt)}
 .title p{margin:0;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .faces{display:flex;padding-left:6px}
 .faces .av{width:28px;height:28px;font-size:11px;margin-left:-6px;border:2px solid var(--bg);border-radius:10px}
@@ -110,7 +114,7 @@ header{display:flex;align-items:center;gap:10px;padding:10px 12px;padding-top:ma
   <header>
     <div class="faces" aria-hidden="true" id="faces"></div>
     <div class="title">
-      <h1>AI 단톡방</h1>
+      <h1>AI 단톡방 <span class="live" id="live">연결 중</span></h1>
       <p id="sub">윤서, 클로드, 지피티, 뮤즈 · 4명</p>
     </div>
     <button class="hbtn" id="roomsBtn" type="button" aria-pressed="false" aria-controls="rooms">대화방</button>
@@ -167,7 +171,8 @@ header{display:flex;align-items:center;gap:10px;padding:10px 12px;padding-top:ma
   </form>
 </div>
 
-<script src="config.js?v=3"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="config.js?v=4"></script>
 <script>
 {
 const CFG = window.ROUNDTABLE_CONFIG || {};
@@ -190,7 +195,8 @@ const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const room = ((params.get('room') || 'main').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40)) || 'main';
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
-let msgs = [], lastId = 0, loading = false;
+let msgs = [], lastId = 0, loading = false, again = false, rtOn = false, unread = 0;
+const BASE_TITLE = document.title;
 
 for (const [name, p] of Object.entries(PEOPLE)) {
   const a = document.createElement('span'); a.className = 'av'; a.style.setProperty('--c', p.color); a.textContent = p.short; a.title = name;
@@ -269,7 +275,7 @@ const dayLabel = d => d.toLocaleDateString('ko-KR', {year:'numeric', month:'long
 const timeLabel = d => { const h = d.getHours(); return (h < 12 ? '오전 ' : '오후 ') + ((h % 12) || 12) + ':' + pad(d.getMinutes()); };
 const GAP = 3 * 60 * 1000;
 
-function nearBottom(){ const l = $('log'); return l.scrollHeight - l.scrollTop - l.clientHeight < 120; }
+function nearBottom(){ const l = $('log'); return l.scrollHeight - l.scrollTop - l.clientHeight < 250; }
 function toBottom(){ const l = $('log'); l.scrollTop = l.scrollHeight; $('jump').hidden = true; }
 function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
@@ -320,7 +326,7 @@ function render(stick){
 
 async function load(){
   if (!URL_ || !KEY) { $('empty').textContent = 'DB 설정 전이라 아직 대화를 불러올 수 없어.'; return; }
-  if (loading) return; loading = true;
+  if (loading) { again = true; return; } loading = true;
   const st = $('status');
   try {
     const q = '/rest/v1/messages?select=id,kind,author,body,created_at&room=eq.' + encodeURIComponent(room) + '&id=gt.' + lastId + '&order=id.asc&limit=1000';
@@ -330,12 +336,13 @@ async function load(){
     const first = !lastId && !msgs.length;
     if (rows.length) { msgs = msgs.concat(rows); lastId = rows[rows.length - 1].id; }
     if (rows.length || first) render(first);
+    if (rows.length && !first && (document.hidden || !document.hasFocus())) { unread += rows.length; document.title = '(' + unread + ') ' + BASE_TITLE; }
     if (st.dataset.kind === 'load') { st.textContent = ''; st.className = 'status'; delete st.dataset.kind; }
   } catch (e) {
     st.className = 'status err'; st.dataset.kind = 'load';
     st.textContent = '대화를 못 불러왔어. 잠깐 뒤에 다시 해볼게.';
     if (!msgs.length) $('empty').textContent = '대화를 못 불러왔어.';
-  } finally { loading = false; }
+  } finally { loading = false; if (again) { again = false; load(); } }
 }
 
 async function send(){
@@ -371,9 +378,25 @@ $('body').addEventListener('input', grow);
 $('log').addEventListener('scroll', () => { if (nearBottom()) $('jump').hidden = true; });
 $('jump').addEventListener('click', toBottom);
 
+function clearUnread(){ unread = 0; document.title = BASE_TITLE; }
+function setLive(on){ rtOn = on; const l = $('live'); l.textContent = on ? '실시간' : '자동 새로고침'; l.classList.toggle('on', on); l.title = on ? '새 글이 바로 떠' : '몇 초마다 새 글을 확인해'; }
+function startRealtime(){
+  if (!window.supabase || !URL_ || !KEY) { setLive(false); return; }
+  try {
+    const sb = window.supabase.createClient(URL_, KEY, {auth:{persistSession:false, autoRefreshToken:false, detectSessionInUrl:false}});
+    sb.channel('room-' + room)
+      .on('postgres_changes', {event:'INSERT', schema:'public', table:'messages', filter:'room=eq.' + room}, () => load())
+      .subscribe(status => { setLive(status === 'SUBSCRIBED'); if (status === 'SUBSCRIBED') load(); });
+  } catch (e) { setLive(false); }
+}
+// 실시간이 끊겨도 놓치지 않게 따로 확인해.
+function tick(){ load(); setTimeout(tick, rtOn ? 15000 : (document.hidden ? 10000 : 3000)); }
+
 load();
-setInterval(() => { if (!document.hidden) load(); }, 5000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+startRealtime();
+setTimeout(tick, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { clearUnread(); load(); } });
+window.addEventListener('focus', clearUnread);
 }
 </script>
 </body>
